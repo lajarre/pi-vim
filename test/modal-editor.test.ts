@@ -41,6 +41,7 @@ import {
   createEditorWithSpy,
   createExtensionApiHarness,
   createMultiLineEditor,
+  type ExtensionApiHarness,
   hostFakeCursor,
   hostUsesFakeCursor,
   sendKeys,
@@ -248,6 +249,7 @@ function assertNoCursorShapeSequences(lines: string[]): void {
 type InstalledExtension = {
   editorFactory: EditorFactory;
   eventBusEmissions(): Array<{ event: string; data: unknown }>;
+  events: ExtensionApiHarness["events"];
   readonly notificationCalls: number;
   readonly notifications: NotificationCall[];
   readonly shutdownCalls: number;
@@ -316,6 +318,7 @@ async function installExtensionWithEditorFactory(
   return {
     editorFactory,
     eventBusEmissions: () => pi.eventBusEmissions(),
+    events: pi.events,
     setCommands: (names: readonly string[]) => pi.setCommands(names),
     get notificationCalls() {
       return notificationCalls;
@@ -1138,6 +1141,24 @@ describe("mode change extension hook", () => {
       await extension?.emitShutdown();
       await rm(dir, { recursive: true, force: true });
     }
+  });
+
+  it("enters Insert on a pi-vim:set-mode request without interrupting the host", async () => {
+    const extension = await installExtensionWithEditorFactory();
+    const editor = extension.editorFactory(stubTui, stubTheme, stubKeybindings);
+    editor.setText("hello");
+    sendKeys(editor, ["\x1b", "0", "v", "l", "2"]);
+    assert.equal(editor.getMode(), "visual");
+
+    extension.events.emit("pi-vim:set-mode", { mode: "insert" });
+    assert.equal(editor.getMode(), "insert");
+    assert.deepEqual(editor.getCursor(), { line: 0, col: 1 });
+
+    sendKeys(editor, ["x", "\x1b", "."]);
+    assert.equal(editor.getText(), "hxxello");
+
+    extension.events.emit("pi-vim:set-mode", { mode: "visual" });
+    assert.equal(editor.getMode(), "normal");
   });
 
   it("leaves external commands off by default", async () => {

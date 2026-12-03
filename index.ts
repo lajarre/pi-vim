@@ -463,6 +463,16 @@ export class ModalEditor extends CustomEditor {
   getMode(): Mode {
     return this.mode;
   }
+
+  /** Like `i` from any mode; no Esc, which Normal passes to the host. */
+  enterInsertMode(): void {
+    if (this.mode === "insert") return;
+    this.clearPendingState();
+    this.cancelRepeatableCommand();
+    if (isVisualMode(this.mode)) this.visualAnchor = null;
+    this.setMode("insert");
+  }
+
   getText(): string {
     return this.getLines().join("\n");
   }
@@ -4835,6 +4845,13 @@ export class ModalEditor extends CustomEditor {
 
 export default function (pi: ExtensionAPI) {
   let cursorShapeCleanup: CursorShapeCleanup | null = null;
+  let activeEditor: ModalEditor | null = null;
+
+  pi.events.on("pi-vim:set-mode", (data) => {
+    if ((data as { mode?: unknown } | null)?.mode === "insert") {
+      activeEditor?.enterInsertMode();
+    }
+  });
 
   pi.on("session_start", (_event, ctx) => {
     const piVimSettings = readPiVimSettings(ctx.cwd);
@@ -4912,6 +4929,7 @@ export default function (pi: ExtensionAPI) {
           return reverseVideo(s);
         },
       });
+      activeEditor = editor;
       editor.setNotifyFn((message) => ctx.ui.notify(message, "warning"));
       const compatible = editor.preflightHost();
       cursorShapeCleanup?.();
