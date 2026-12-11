@@ -30,7 +30,7 @@ function getCharType(
 ): CharType {
   if (!ch || /\s/.test(ch)) return CharType.Space;
   if (semanticClass === "WORD") return CharType.Word;
-  if (/\w/.test(ch)) return CharType.Word;
+  if (/[\p{L}\p{N}_]/u.test(ch)) return CharType.Word;
   return CharType.Other;
 }
 

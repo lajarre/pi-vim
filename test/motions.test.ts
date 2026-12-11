@@ -90,6 +90,10 @@ describe("findWordMotionTarget — forward/start (w)", () => {
     // "foo   bar", col=0 → skip 'foo', skip '   ', land on 'b' at 6
     assert.equal(findWordMotionTarget("foo   bar", 0, "forward", "start"), 6);
   });
+
+  it("treats Polish letters as part of the word", () => {
+    assert.equal(findWordMotionTarget("masło", 0, "forward", "start"), 5);
+  });
 });
 
 describe("findWordMotionTarget — forward/end (e)", () => {
@@ -106,6 +110,10 @@ describe("findWordMotionTarget — forward/end (e)", () => {
   it("e from end of one word jumps to end of next word", () => {
     // "foo bar", col=2 (last 'o') → next word end is 6 ('r')
     assert.equal(findWordMotionTarget("foo bar", 2, "forward", "end"), 6);
+  });
+
+  it("e reaches the end of a word containing Polish letters", () => {
+    assert.equal(findWordMotionTarget("masło", 0, "forward", "end"), 4);
   });
 });
 
@@ -127,6 +135,10 @@ describe("findWordMotionTarget — backward/start (b)", () => {
   it("b skips trailing spaces before the previous word", () => {
     // "foo   bar", col=6 ('b') → b skips '   ', lands on 'f' at 0
     assert.equal(findWordMotionTarget("foo   bar", 6, "backward", "start"), 0);
+  });
+
+  it("b treats Polish letters as part of the word", () => {
+    assert.equal(findWordMotionTarget("masło", 4, "backward", "start"), 0);
   });
 });
 
@@ -241,6 +253,14 @@ describe("WordBoundaryCache", () => {
     assert.equal(cache.tryFindTarget(line, 0, "forward", "start", "WORD"), 8);
     assert.equal(cache.tryFindTarget(line, 0, "forward", "end", "WORD"), 6);
     assert.equal(cache.tryFindTarget(line, 8, "backward", "start", "WORD"), 0);
+  });
+
+  it("keeps Polish letters within one word", () => {
+    const cache = new WordBoundaryCache();
+
+    assert.equal(cache.tryFindTarget("masło", 0, "forward", "start"), 5);
+    assert.equal(cache.tryFindTarget("masło", 0, "forward", "end"), 4);
+    assert.equal(cache.tryFindTarget("masło", 4, "backward", "start"), 0);
   });
 
   it("returns null for uncertain cursor inputs", () => {
