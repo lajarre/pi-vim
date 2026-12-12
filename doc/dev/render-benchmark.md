@@ -403,3 +403,62 @@ PIVIM_WARMUP=100 PIVIM_SAMPLES=30 PIVIM_ITERATIONS=20 node --import tsx/esm scri
 ```
 
 Repeat in head/base, then base/head order; aggregate the three run medians/p95s.
+
+## two more mode-label corners
+
+Base `3011576` vs the runtime adding `bottom-left` and `top-right`. Both use
+Node v24.22.3, darwin-arm64, and coding-agent/pi-tui 1.4.0. The same eleven
+fixtures ran in three serial rounds (base/head, head/base, base/head for each
+existing position, followed by the two new positions). Each run used 100
+warmups and 30 batches of 20 renders. Cells are medians of the per-run medians
+and batch p95s, in µs/render. The new placements have no base measurements.
+
+| fixture | bottom-right base | bottom-right head | top-left base | top-left head | bottom-left head | top-right head |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `insert_80_long` | 234.971 / 249.465 | 233.808 / 249.758 | 224.440 / 233.025 | 224.615 / 236.871 | 223.212 / 233.740 | 228.429 / 239.390 |
+| `visual_5_lines` | 9.369 / 11.121 | 9.427 / 10.681 | 8.758 / 10.035 | 8.756 / 10.340 | 9.002 / 10.283 | 9.040 / 10.600 |
+| `visual_line_400_words` | 473.550 / 482.352 | 482.750 / 490.533 | 458.748 / 473.644 | 454.008 / 466.475 | 452.213 / 466.285 | 458.208 / 477.183 |
+| `normal_80_long` | 229.552 / 239.700 | 235.923 / 296.744 | 222.302 / 229.027 | 221.006 / 227.867 | 219.160 / 227.542 | 224.608 / 232.550 |
+| `ex_80_long` | 232.117 / 237.206 | 236.271 / 242.040 | 221.162 / 225.900 | 221.142 / 232.946 | 218.313 / 227.485 | 224.602 / 233.358 |
+| `insert_resize_79_80` | 242.206 / 248.085 | 246.348 / 258.373 | 248.492 / 256.454 | 248.090 / 255.875 | 238.744 / 247.002 | 250.400 / 263.000 |
+| `visual_unicode_20` | 88.190 / 102.473 | 87.794 / 102.177 | 85.883 / 98.967 | 86.019 / 98.633 | 84.752 / 95.198 | 86.704 / 99.017 |
+| `visual_one_4096` | 774.227 / 793.606 | 785.508 / 816.308 | 886.415 / 901.831 | 881.112 / 907.190 | 740.156 / 758.235 | 880.025 / 901.746 |
+| `normal_4096` | 314.644 / 323.433 | 320.277 / 328.865 | 372.512 / 376.979 | 372.848 / 378.121 | 299.300 / 307.396 | 370.517 / 391.256 |
+| `visual_one_16384` | 3153.456 / 3227.946 | 3174.183 / 3226.996 | 3556.971 / 3616.560 | 3562.233 / 3632.012 | 3041.233 / 3175.675 | 3574.046 / 3664.952 |
+| `normal_16384` | 1281.298 / 1314.583 | 1278.958 / 1307.108 | 1479.919 / 1516.860 | 1476.358 / 1517.002 | 1216.510 / 1238.408 | 1490.508 / 1530.171 |
+
+Median changes were −0.5% to +2.8% for bottom-right and −1.0% to +0.2% for
+top-left. The bottom-right `normal_80_long` batch p95 rose 23.8%; head's three
+run p95s ranged from 242.721 to 317.448 µs. These measurements do not establish
+zero overhead or measure terminal latency. The new bottom-left path reuses the
+visible-row calculation; it does not add a host layout pass.
+
+Use the archive method above with the current `script/render-compare.ts` and
+`PIVIM_LABEL_POSITION` set explicitly for each placement. Set `PIVIM_WARMUP`,
+`PIVIM_SAMPLES`, and `PIVIM_ITERATIONS` to 100, 30, and 20 respectively.
+
+### Bottom-right border option
+
+Base is the four-position runtime measured above; head adds the separate
+`bottom-right-border` setting. Same host, Node, fixtures, and batch protocol.
+Each round compares the legacy `bottom-right` path before and after, then
+measures `bottom-right-border` on head. Values are median / batch p95 in µs.
+
+| fixture | bottom-right base | bottom-right head | bottom-right-border head |
+| --- | ---: | ---: | ---: |
+| `insert_80_long` | 234.269 / 251.721 | 229.406 / 238.673 | 219.165 / 225.542 |
+| `visual_5_lines` | 9.029 / 10.521 | 9.287 / 10.440 | 8.696 / 10.319 |
+| `visual_line_400_words` | 471.352 / 488.125 | 471.110 / 491.021 | 448.877 / 455.415 |
+| `normal_80_long` | 230.306 / 240.210 | 227.910 / 234.594 | 217.842 / 224.069 |
+| `ex_80_long` | 229.115 / 233.644 | 230.092 / 238.708 | 218.621 / 225.765 |
+| `insert_resize_79_80` | 239.963 / 246.733 | 240.567 / 269.113 | 232.583 / 237.456 |
+| `visual_unicode_20` | 87.525 / 97.613 | 86.944 / 96.623 | 84.702 / 95.471 |
+| `visual_one_4096` | 758.238 / 777.081 | 762.219 / 788.037 | 736.312 / 746.704 |
+| `normal_4096` | 309.310 / 315.419 | 308.017 / 314.827 | 295.875 / 304.435 |
+| `visual_one_16384` | 3072.471 / 3140.304 | 3096.490 / 3138.521 | 2993.867 / 3045.275 |
+| `normal_16384` | 1244.846 / 1288.169 | 1246.019 / 1274.446 | 1191.362 / 1227.346 |
+
+The legacy-path medians changed by −2.1% to +2.9%; the resize batch p95 rose
+9.1%. The new setting shares the existing bottom-border row calculation and
+cached label layout. The timing fixtures do not open autocomplete; focused
+render tests and live Pi QA cover placement with suggestions visible.

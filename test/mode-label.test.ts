@@ -5,7 +5,7 @@ import { visibleWidth } from "@earendil-works/pi-tui";
 
 import {
   fitModeLabel,
-  layoutTopModeLabel,
+  layoutBorderModeLabel,
   takeModeLabelSuffix,
 } from "../mode-label.js";
 
@@ -47,17 +47,17 @@ describe("fitModeLabel", () => {
   });
 });
 
-// Intentional non-Vim surface: fitting the host's top border, not a statusline.
-describe("layoutTopModeLabel", () => {
+// Intentional non-Vim surface: fitting host borders, not a statusline.
+describe("layoutBorderModeLabel", () => {
   it("shrinks a label longer than a short host row", () => {
-    const layout = layoutTopModeLabel("───", 24, " INSERT ");
+    const layout = layoutBorderModeLabel("───", 24, " INSERT ");
     assert.equal(visibleText(layout.label), " IN");
     assert.equal(visibleWidth(layout.before + layout.label + layout.after), 3);
   });
 
   it("bounds old-host scroll ellipses below three columns", () => {
     for (const width of [1, 2]) {
-      const layout = layoutTopModeLabel(
+      const layout = layoutBorderModeLabel(
         "\x1b[34m...\x1b[39m",
         width,
         " INSERT ",
@@ -69,11 +69,30 @@ describe("layoutTopModeLabel", () => {
 
   it("preserves an empty or fully annotated row without adding a label", () => {
     for (const source of ["", " ↑ 123 more "]) {
-      assert.deepEqual(layoutTopModeLabel(source, 80, " NORMAL "), {
+      assert.deepEqual(layoutBorderModeLabel(source, 80, " NORMAL "), {
         label: "",
         before: source,
         after: "",
       });
+    }
+  });
+
+  it("anchors to the right edge or falls back to the larger left gap", () => {
+    for (const [source, expected] of [
+      ["────────── ↑ 8 more ──────────", "────────── ↑ 8 more ── INSERT "],
+      ["────────── ↑ 8 more ───", " INSERT ── ↑ 8 more ───"],
+      ["──── ↑ 8 more ────", "──── ↑ 8 more  INS"],
+    ] as const) {
+      const { before, label, after } = layoutBorderModeLabel(
+        source,
+        visibleWidth(source),
+        " INSERT ",
+        true,
+      );
+      assert.equal(
+        (before + label + after).replaceAll(ANSI_RESET, ""),
+        expected,
+      );
     }
   });
 });

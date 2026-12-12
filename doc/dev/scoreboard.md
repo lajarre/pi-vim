@@ -10,12 +10,12 @@ themselves.
 
 | | |
 | --- | --- |
-| measured | 2026-11-09 |
-| node | v24.15.0 |
+| measured | 2026-12-12 |
+| node | v24.22.3 |
 | pi host | coding-agent 1.4.0 / pi-tui 1.4.0 |
 | nvim | NVIM v0.12.6 |
 | platform | darwin-arm64 |
-| cpu | Apple M2 Pro |
+| cpu | Apple M5 Pro |
 
 Timings are machine-dependent, and the startup figure is fragile enough that
 the performance section spells out how to read it. Parity counts and the
@@ -101,7 +101,7 @@ knowingly differs from nvim; `README.md` explains the user-visible ones.
 ## unit tests
 
 `npm test` covers the pure modules and `ModalEditor`'s observable behavior:
-**2,853 pass, 0 fail, 0 skip**.
+**2,881 pass, 0 fail, 0 skip**.
 
 The EX-to-Pi command bridge has no parity suite by design — it is a Pi
 integration surface, not a vim motion, so nvim has nothing to say about it.
@@ -120,15 +120,15 @@ so the last two rows share almost all of their work.
 
 | stage | median | min–max |
 | --- | ---: | ---: |
-| node runtime only | 81.8 ms | 79.9–84.9 ms |
-| Pi host import | 1131.2 ms | 727.8–2359.5 ms |
-| + pi-vim import | 815.8 ms | 731.5–876.0 ms |
+| node runtime only | 68.2 ms | 67.1–72.3 ms |
+| Pi host import | 444.3 ms | 441.0–448.8 ms |
+| + pi-vim import | 448.1 ms | 444.7–453.1 ms |
 
-Subtracting those two medians gives **-315.4 ms** for pi-vim's own share — a
-negative cost, which is the harness saying the two launches are
-indistinguishable. The extension import is measured second, so it reuses the
-module and page caches the host import just warmed. Read this as *below the
-noise floor*, never as a speedup.
+Subtracting those two medians gives **3.8 ms** for pi-vim's own share, but the
+host import's own run-to-run spread is **7.7 ms** — wider than the gap itself
+— and the extension import is measured second, on caches the host import
+warmed. Treat it as an upper bound rather than a measurement; on a loaded
+machine the same subtraction comes out negative.
 
 ### memory
 
@@ -136,12 +136,12 @@ Median `heapUsed` right after import, over 5 runs with gc forced.
 
 | stage | median heap | min–max |
 | --- | ---: | ---: |
-| Pi host import | 45468.1 KiB | 45464.4–45469.8 KiB |
-| + pi-vim import | 46300.3 KiB | 46300.0–46303.5 KiB |
-| **pi-vim's own heap** | **832.2 KiB** | — |
+| Pi host import | 36533.9 KiB | 36532.1–36545.8 KiB |
+| + pi-vim import | 37243.6 KiB | 37243.5–37244.8 KiB |
+| **pi-vim's own heap** | **709.7 KiB** | — |
 
-Unlike startup, this difference is resolvable: it is 155× the widest
-run-to-run spread of either row (5.4 KiB).
+Unlike startup, this difference is resolvable: it is 52× the widest run-to-run
+spread of either row (13.8 KiB).
 
 ### responsiveness
 
@@ -150,39 +150,39 @@ row times every key of the command, count digits included.
 
 | operation | per | median | p95 |
 | --- | --- | ---: | ---: |
-| `h` one column left, on a 4k-column line | keystroke | 577.42 µs | 583.69 µs |
-| an unbound printable key in normal mode (no-op) | keystroke | 3.96 µs | 3.96 µs |
-| `10w` across a 400-word line | command | 46.63 µs | 48.70 µs |
-| `3fX` across a 600-column line | command | 49.55 µs | 50.79 µs |
-| `200j` down a 320-line buffer | command | 15.44 µs | 18.43 µs |
-| `gj` on 4,096 ASCII characters, 20 text columns | command | 476.25 µs | 491.18 µs |
-| `9999gj` on 4,096 ASCII characters, 20 text columns | command | 489.45 µs | 491.62 µs |
-| `gj` on 4,096 ASCII characters, 80 text columns | command | 477.66 µs | 483.65 µs |
-| `9999gj` on 4,096 ASCII characters, 80 text columns | command | 482.15 µs | 498.50 µs |
-| `gj` on 16,384 ASCII characters, 20 text columns | command | 1861.59 µs | 1898.91 µs |
-| `9999gj` on 16,384 ASCII characters, 20 text columns | command | 1969.84 µs | 1980.99 µs |
-| `gj` on 16,384 ASCII characters, 80 text columns | command | 1848.26 µs | 1876.56 µs |
-| `9999gj` on 16,384 ASCII characters, 80 text columns | command | 1895.09 µs | 1925.95 µs |
-| `50p` char-wise put of a yanked word | command | 96.11 µs | 101.70 µs |
-| `p` char-wise put of 1,000 ASCII characters | command | 25.16 µs | 27.05 µs |
-| `p` char-wise put of 4,000 ASCII characters | command | 68.00 µs | 74.90 µs |
-| `p` char-wise put of 16,000 ASCII characters | command | 186.72 µs | 187.45 µs |
-| `w` on a 20-word line | keystroke | 4.29 µs | 4.38 µs |
-| `b` on a 20-word line | keystroke | 4.50 µs | 4.50 µs |
-| `w` on a 50-word line | keystroke | 4.64 µs | 4.86 µs |
-| `b` on a 50-word line | keystroke | 4.84 µs | 4.87 µs |
-| `w` on a 100-word line | keystroke | 5.02 µs | 5.04 µs |
-| `b` on a 100-word line | keystroke | 5.09 µs | 5.19 µs |
-| `w` on a 200-word line | keystroke | 5.69 µs | 5.85 µs |
-| `b` on a 200-word line | keystroke | 6.31 µs | 6.41 µs |
-| `w` on a 400-word line | keystroke | 8.16 µs | 8.37 µs |
-| `b` on a 400-word line | keystroke | 8.25 µs | 8.89 µs |
-| `dw` on a 400-word line | command | 15.05 µs | 19.23 µs |
-| `yw` on a 400-word line | command | 11.02 µs | 11.18 µs |
+| `h` one column left, on a 4k-column line | keystroke | 374.93 µs | 375.41 µs |
+| an unbound printable key in normal mode (no-op) | keystroke | 2.03 µs | 2.04 µs |
+| `10w` across a 400-word line | command | 30.47 µs | 31.06 µs |
+| `3fX` across a 600-column line | command | 31.02 µs | 31.93 µs |
+| `200j` down a 320-line buffer | command | 7.94 µs | 8.28 µs |
+| `gj` on 4,096 ASCII characters, 20 text columns | command | 305.83 µs | 314.11 µs |
+| `9999gj` on 4,096 ASCII characters, 20 text columns | command | 315.24 µs | 321.35 µs |
+| `gj` on 4,096 ASCII characters, 80 text columns | command | 302.82 µs | 305.66 µs |
+| `9999gj` on 4,096 ASCII characters, 80 text columns | command | 308.17 µs | 309.95 µs |
+| `gj` on 16,384 ASCII characters, 20 text columns | command | 1205.17 µs | 1228.86 µs |
+| `9999gj` on 16,384 ASCII characters, 20 text columns | command | 1227.21 µs | 1251.90 µs |
+| `gj` on 16,384 ASCII characters, 80 text columns | command | 1212.95 µs | 1213.74 µs |
+| `9999gj` on 16,384 ASCII characters, 80 text columns | command | 1214.88 µs | 1243.32 µs |
+| `50p` char-wise put of a yanked word | command | 62.34 µs | 65.49 µs |
+| `p` char-wise put of 1,000 ASCII characters | command | 14.00 µs | 14.51 µs |
+| `p` char-wise put of 4,000 ASCII characters | command | 31.84 µs | 32.33 µs |
+| `p` char-wise put of 16,000 ASCII characters | command | 109.87 µs | 111.82 µs |
+| `w` on a 20-word line | keystroke | 2.33 µs | 2.35 µs |
+| `b` on a 20-word line | keystroke | 2.45 µs | 2.51 µs |
+| `w` on a 50-word line | keystroke | 2.39 µs | 2.42 µs |
+| `b` on a 50-word line | keystroke | 2.63 µs | 2.64 µs |
+| `w` on a 100-word line | keystroke | 2.67 µs | 2.71 µs |
+| `b` on a 100-word line | keystroke | 2.89 µs | 2.90 µs |
+| `w` on a 200-word line | keystroke | 3.37 µs | 3.37 µs |
+| `b` on a 200-word line | keystroke | 3.69 µs | 3.70 µs |
+| `w` on a 400-word line | keystroke | 4.84 µs | 4.89 µs |
+| `b` on a 400-word line | keystroke | 5.42 µs | 5.46 µs |
+| `dw` on a 400-word line | command | 9.06 µs | 9.18 µs |
+| `yw` on a 400-word line | command | 6.09 µs | 6.37 µs |
 
 The costliest single keystroke is `h` one column left, on a 4k-column line, at
-577 µs; the costliest whole command is `9999gj` on 16,384 ASCII characters, 20
-text columns, at 1970 µs. Both scale with the text they walk — the `w` and `b`
+375 µs; the costliest whole command is `9999gj` on 16,384 ASCII characters, 20
+text columns, at 1227 µs. Both scale with the text they walk — the `w` and `b`
 ladders from 20 to 400 words isolate that scaling.
 
 ## published footprint
@@ -194,8 +194,8 @@ code and `README.md` count.
 | measure | actual | budget | headroom |
 | --- | ---: | ---: | ---: |
 | files | 20 | 20 | 0 |
-| packed size | 80,553 B | 81,100 B | 547 B |
-| unpacked size | 304,991 B | 305,700 B | 709 B |
+| packed size | 80,692 B | 81,100 B | 408 B |
+| unpacked size | 306,018 B | 306,400 B | 382 B |
 
 ## reproducing this
 

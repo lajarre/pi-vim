@@ -108,6 +108,7 @@ function count(name: string, fallback: number): number {
 const warmup = count("PIVIM_WARMUP", 1000);
 const samples = count("PIVIM_SAMPLES", 60);
 const iterations = count("PIVIM_ITERATIONS", 100);
+const labelPosition = process.env.PIVIM_LABEL_POSITION;
 const metrics: Record<string, unknown> = {};
 let consumed = 0;
 for (const fixture of fixtures) {
@@ -122,6 +123,7 @@ for (const fixture of fixtures) {
     theme,
     { matches: () => false, getKeys: () => [] },
     {
+      labelPosition,
       selectionColorizer: (s: string) => theme.bg("selectedBg", s),
       labelColorizers: {
         insert: label,
@@ -171,6 +173,7 @@ console.log(
       warmup,
       samples,
       iterations,
+      labelPosition,
       consumed,
       metrics,
     },

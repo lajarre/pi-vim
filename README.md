@@ -28,7 +28,7 @@ Hit `Esc` and the prompt is a modal editor: INSERT, NORMAL, VISUAL, and V-LINE. 
 
 ### and the comfort layer
 
-Yanks and deletes mirror to the OS clipboard (configurable), the cursor shape follows the mode on DECSCUSR terminals, the mode label shows `INSERT` / `NORMAL` / `VISUAL` / `V-LINE` / `EX` (bottom-right by default, optionally top-left), and mode-colored borders and labels are one setting away — each mode choosing whether to paint its own color, show the host's border, or defer only while the host is thinking.
+Yanks and deletes mirror to the OS clipboard (configurable), the cursor shape follows the mode on DECSCUSR terminals, the mode label shows `INSERT` / `NORMAL` / `VISUAL` / `V-LINE` / `EX` (bottom-right by default, with [configurable placement](#labelposition)), and mode-colored borders and labels are one setting away — each mode choosing whether to paint its own color, show the host's border, or defer only while the host is thinking.
 
 ## 30-second quickstart
 
@@ -475,26 +475,29 @@ Any count (including `1k`), an operator (`dk`, `yj`, `ck`), Visual/V-Line, EX in
 
 | value | placement |
 |---|---|
-| `bottom-right` (default) | right end of the editor's last rendered row, unchanged from previous releases |
+| `bottom-right` (default) | right end of the editor's last rendered row, including autocomplete when open |
+| `bottom-right-border` | right end of the editor's bottom border, above autocomplete suggestions |
+| `bottom-left` | left end of the editor's bottom border, above autocomplete suggestions |
 | `top-left` | left end of the editor's top border, not the application header |
+| `top-right` | right end of the editor's top border |
 
 ```json
-{ "piVim": { "labelPosition": "top-left" } }
+{ "piVim": { "labelPosition": "bottom-right-border" } }
 ```
 
 ```text
- NORMAL ─────────────────────────────────────
-█
 ─────────────────────────────────────────────
+█
+───────────────────────────────────── NORMAL
 ```
 
-Both positions use the same mode colors, `labelSync`, and pending-command feedback (for example, ` NORMAL d_ `). Narrow widths shorten the label without splitting graphemes; moving it also preserves the trailing host row's width cap. On the top border, hidden-line indicators take priority: the label uses the left border cells if it fits, otherwise the larger free edge (after the indicator when that has more room), shrinking or disappearing if necessary. Text rows, cursor placement, and visual-selection highlighting stay in place.
+All positions use the same mode colors, `labelSync`, and pending-command feedback (for example, ` NORMAL d_ `). Narrow widths shorten the label without splitting graphemes. For placements anchored to a border, hidden-line indicators take priority: the label prefers the configured side if it fits, otherwise it uses the larger free span, shrinking or disappearing if needed. Top placements preserve the trailing row's width cap. Text rows, cursor placement, and visual-selection highlighting stay in place.
 
 Project settings replace the global value as a whole. Invalid values warn once at session start and fall back to `bottom-right`, not the global value. An absent project setting inherits global; absence at both levels keeps the default. This is an intentional non-Vim presentation setting, not Vim statusline emulation.
 
 ### borderSync and labelSync
 
-`borderSync` and `labelSync` set a per-mode paint policy for two surfaces: `borderSync` for Pi's input border, `labelSync` for the mode label at either position. Each maps the mode keys `insert`, `normal`, `visual`, `ex` to one of three values:
+`borderSync` and `labelSync` set a per-mode paint policy for two surfaces: `borderSync` for Pi's input border, `labelSync` for the mode label at any position. Each maps the mode keys `insert`, `normal`, `visual`, `ex` to one of three values:
 
 | value | effect |
 |---|---|

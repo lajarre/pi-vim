@@ -5,6 +5,7 @@
  */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { setImmediate } from "node:timers/promises";
 import { stripVTControlCharacters } from "node:util";
 import { CustomEditor } from "@earendil-works/pi-coding-agent";
 import { CURSOR_MARKER, visibleWidth } from "@earendil-works/pi-tui";
@@ -45,9 +46,21 @@ const all = (policy: SurfaceSync) => ({
   ex: policy,
 });
 
+const identity = (s: string) => s;
+const editorTheme = {
+  ...stubTheme,
+  selectList: {
+    selectedPrefix: identity,
+    selectedText: identity,
+    description: identity,
+    scrollInfo: identity,
+    noMatch: identity,
+  },
+};
+
 function editorFor(position: LabelPosition, policy: SurfaceSync = "mode") {
   const tui = createCursorShapeTui();
-  const editor = new ModalEditor(tui, stubTheme, stubKeybindings, {
+  const editor = new ModalEditor(tui, editorTheme, stubKeybindings, {
     labelPosition: position,
     labelColorizers,
     borderColorizers,
@@ -103,8 +116,19 @@ function state(editor: ModalEditor) {
   };
 }
 
+const positions = [
+  "bottom-right",
+  "bottom-right-border",
+  "bottom-left",
+  "top-left",
+  "top-right",
+] as const;
+
 describe("mode label positions", () => {
-  for (const position of ["bottom-right", "top-left"] as const) {
+  for (const position of positions) {
+    const top = position.startsWith("top");
+    const left = position.endsWith("left");
+    const labelRow = (rows: string[]) => (top ? 0 : rows.length - 1);
     it(`${position}: paints all modes and pending commands, leaving other rows alone`, () => {
       const { editor, writes } = editorFor(position);
       for (const [keys, label, color] of [
@@ -119,16 +143,16 @@ describe("mode label positions", () => {
         const before = state(editor);
         const host = CustomEditor.prototype.render.call(editor, 32);
         const rows = editor.render(32);
-        const row = position === "top-left" ? 0 : rows.length - 1;
-        const col = position === "top-left" ? 0 : 32 - label.length;
+        const row = labelRow(rows);
+        const col = left ? 0 : 32 - label.length;
         assert.equal(rows.length, host.length);
         assert.equal(
           plain(rows[row] ?? "").slice(col, col + label.length),
           label,
         );
         assert.equal(
-          rows[position === "top-left" ? rows.length - 1 : 0],
-          host[position === "top-left" ? host.length - 1 : 0],
+          rows[top ? rows.length - 1 : 0],
+          host[top ? host.length - 1 : 0],
         );
         const painted = cells(rows[row] ?? "");
         assert.deepEqual(
@@ -150,8 +174,7 @@ describe("mode label positions", () => {
           const narrowHost = CustomEditor.prototype.render.call(editor, width);
           const narrow = editor.render(width);
           const fitted = plain(fitModeLabel(label, width));
-          const target =
-            narrow[position === "top-left" ? 0 : narrow.length - 1] ?? "";
+          const target = narrow[labelRow(narrow)] ?? "";
           assert.ok(visibleWidth(target) <= width);
           // At width 1 the 0.78 host can overflow its own EOL cursor cell;
           // label positioning must not alter those text rows to compensate.
@@ -160,7 +183,7 @@ describe("mode label positions", () => {
             narrowHost.slice(1, -1).map(plain),
           );
           assert.ok(
-            position === "top-left"
+            left
               ? plain(target).startsWith(fitted)
               : plain(target).endsWith(fitted),
           );
@@ -182,12 +205,10 @@ describe("mode label positions", () => {
       ]) {
         const rows = editor.render(width);
         const label = plain(fitModeLabel(raw, width));
-        const row = rows[position === "top-left" ? 0 : rows.length - 1] ?? "";
+        const row = rows[labelRow(rows)] ?? "";
         assert.ok(rows.every((s) => visibleWidth(s) <= width));
         assert.ok(
-          position === "top-left"
-            ? plain(row).startsWith(label)
-            : plain(row).endsWith(label),
+          left ? plain(row).startsWith(label) : plain(row).endsWith(label),
         );
         assert.deepEqual(state(editor), before);
       }
@@ -200,8 +221,7 @@ describe("mode label positions", () => {
           editor.borderColor = fg(hostColor);
           for (let i = 0; i < 2; i++) {
             const rows = editor.render(24);
-            const row =
-              rows[position === "top-left" ? 0 : rows.length - 1] ?? "";
+            const row = rows[labelRow(rows)] ?? "";
             const labelCells = cells(row).filter((c) => c.reversed);
             assert.equal(labelCells.map((c) => c.text).join(""), " INSERT ");
             assert.ok(
@@ -234,11 +254,7 @@ describe("mode label positions", () => {
       color = 36;
       const next = editor.render(24);
       assert.notDeepEqual(next, first);
-      assert.ok(
-        next[position === "top-left" ? 0 : next.length - 1]?.includes(
-          "\x1b[36m INSERT ",
-        ),
-      );
+      assert.ok(next[labelRow(next)]?.includes("\x1b[36m INSERT "));
     });
   }
 
@@ -380,16 +396,82 @@ describe("mode label positions", () => {
     assert.equal(plain(bottom.render(24).at(-1) ?? ""), " INSERT ");
   });
 
+  for (const position of ["bottom-left", "bottom-right-border"] as const) {
+    const left = position === "bottom-left";
+    it(`${position}: preserves the scrolling footer's indicator`, () => {
+      const { editor, tui } = editorFor(position);
+      tui.terminal.rows = 10;
+      editor.setText("abcdef ghi\n".repeat(12));
+      sendKeys(editor, ["\x1b", "g", "g"]);
+      for (const width of [40, 24, 12, 2, 1, 40]) {
+        const host = CustomEditor.prototype.render.call(editor, width);
+        const rows = editor.render(width);
+        const footer = plain(rows.at(-1) ?? "");
+        const source = plain(host.at(-1) ?? "").slice(0, width);
+        assert.deepEqual(rows.slice(0, -1), host.slice(0, -1));
+        assert.equal(visibleWidth(footer), source.length);
+        assert.ok(source.includes("↓") || !source.includes("─"));
+        for (const [col, cell] of [...source].entries()) {
+          if (cell !== "─") assert.equal(footer[col], cell);
+        }
+        if (width === 40) {
+          assert.ok(
+            left ? footer.startsWith(" NORMAL ") : footer.endsWith(" NORMAL "),
+          );
+        }
+        assert.deepEqual(editor.render(width), rows);
+      }
+    });
+
+    it(`${position}: keeps the same footer above autocomplete`, async (t) => {
+      const { editor } = editorFor(position);
+      editor.setText("/");
+      editor.setAutocompleteProvider({
+        getSuggestions: async () => ({
+          items: ["/help", "/reload"].map((label) => ({ value: label, label })),
+          prefix: "/",
+        }),
+        applyCompletion: () =>
+          assert.fail("should show suggestions, not apply one"),
+      });
+      const width = 24;
+      const border = "─".repeat(16);
+      const footer = left ? ` INSERT ${border}` : `${border} INSERT `;
+      assert.equal(plain(editor.render(width).at(-1) ?? ""), footer);
+
+      editor.handleInput("\t");
+      await setImmediate();
+      assert.ok(editor.isShowingAutocomplete());
+      const host = CustomEditor.prototype.render.call(editor, width);
+      assert.ok(host.length > 3);
+      const rows = editor.render(width);
+      assert.equal(plain(rows[2] ?? ""), footer);
+      assert.deepEqual(rows.slice(0, 2), host.slice(0, 2));
+      assert.deepEqual(rows.slice(3), host.slice(3));
+
+      t.mock.method(
+        editor as unknown as { buildVisualLineMap(): unknown },
+        "buildVisualLineMap",
+        () => {
+          throw new Error("unsupported host map");
+        },
+      );
+      assert.deepEqual(editor.render(width), host);
+    });
+  }
+
   it("accepts an empty host render without introducing rows", (t) => {
     t.mock.method(CustomEditor.prototype, "render", () => []);
-    for (const position of ["bottom-right", "top-left"] as const) {
+    for (const position of positions) {
       assert.deepEqual(editorFor(position).editor.render(1), []);
     }
   });
 
   it("does not affect edits, counts, clipboard, registers or undo/redo", () => {
-    const top = editorFor("top-left");
-    const bottom = editorFor("bottom-right");
+    const base = editorFor("bottom-right");
+    const alternates = positions
+      .slice(1)
+      .map((position) => editorFor(position));
     for (const key of [
       "\x1b",
       "0",
@@ -410,13 +492,15 @@ describe("mode label positions", () => {
       "u",
       "\x12",
     ]) {
-      for (const { editor } of [top, bottom]) {
+      for (const { editor } of [base, ...alternates]) {
         editor.handleInput(key);
         editor.render(8);
         editor.render(24);
       }
-      assert.deepEqual(state(top.editor), state(bottom.editor));
-      assert.deepEqual(top.writes, bottom.writes);
+      for (const { editor, writes } of alternates) {
+        assert.deepEqual(state(editor), state(base.editor));
+        assert.deepEqual(writes, base.writes);
+      }
     }
   });
 });

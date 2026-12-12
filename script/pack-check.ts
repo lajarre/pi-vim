@@ -421,9 +421,13 @@ const THRESHOLDS = {
   // Limits become 81100 / 305700 / 20 (previously 80700 / 305500 / 20),
   // leaving 547 B / 709 B headroom. No dependency or packed file added;
   // ownership/parity coverage, benchmark evidence and QA remain excluded.
+  //
+  // Additional label positions, border-safe rendering and README settings:
+  // 80494 -> 80692 B packed, 304991 -> 306018 B unpacked, still 20 files.
+  // Raise only the unpacked limit to 306400 B (382 B headroom).
   maxFiles: 20,
   maxSize: 81100,
-  maxUnpackedSize: 305700,
+  maxUnpackedSize: 306400,
 } as const;
 
 function compareStrings(a: string, b: string): number {

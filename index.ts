@@ -54,7 +54,7 @@ import {
   type ModeColorKey,
   resolveModeColors,
 } from "./mode-colors.js";
-import { fitModeLabel, layoutTopModeLabel } from "./mode-label.js";
+import { fitModeLabel, layoutBorderModeLabel } from "./mode-label.js";
 import {
   findCharMotionTarget,
   findFirstNonWhitespaceColumn,
@@ -347,7 +347,7 @@ export class ModalEditor extends CustomEditor {
     raw: "",
     label: "",
     result: "",
-    top: { label: "", before: "", after: "" },
+    border: { label: "", before: "", after: "" },
     tail: { l: "", w: 0, result: "" },
   };
 
@@ -4723,15 +4723,20 @@ export class ModalEditor extends CustomEditor {
       lines.length - 2,
       Math.max(5, Math.floor(this.tui.terminal.rows * 0.3)),
     );
+    let knowsBottomBorder = true;
     if (this.isShowingAutocomplete()) {
       const editor = this as unknown as ModalEditorInternals;
       try {
         const rows = editor.buildVisualLineMap?.(layoutWidth ?? 1);
-        if (Array.isArray(rows))
+        if (Array.isArray(rows)) {
           visible = Math.min(visible, rows.length - (editor.scrollOffset ?? 0));
+        } else {
+          knowsBottomBorder = false;
+        }
       } catch {
         // Motion validates the optional map and reports incompatibility.
         visible = 1;
+        knowsBottomBorder = false;
       }
     }
     const pageRows = Math.max(1, visible);
@@ -4744,13 +4749,16 @@ export class ModalEditor extends CustomEditor {
     }
     if (lines.length === 0) return lines;
 
-    const topLeft = this.labelPosition === "top-left";
-    const row = topLeft ? 0 : lines.length - 1;
+    const position = this.labelPosition;
+    const top = position === "top-left" || position === "top-right";
+    const onBorder = position !== "bottom-right";
+    if (onBorder && !top && (!knowsBottomBorder || visible < 1)) return lines;
+    const row = top ? 0 : onBorder ? visible + 1 : lines.length - 1;
     const line = lines[row] ?? "";
     const raw = this.getModeLabel();
     const c = this.lastLineCache;
     const changed = line !== c.l || width !== c.w || raw !== c.raw;
-    if (topLeft) {
+    if (top) {
       // Moving the label must not remove its old last-row width cap: pi-tui
       // 0.78 can return an oversized lower scroll indicator in narrow panes.
       const last = lines.length - 1;
@@ -4763,9 +4771,13 @@ export class ModalEditor extends CustomEditor {
         };
       }
       lines[last] = c.tail.result;
-      if (changed) c.top = layoutTopModeLabel(line, width, raw);
     }
-    const rawLabel = topLeft ? c.top.label : fitModeLabel(raw, width);
+    if (onBorder && changed) {
+      const right =
+        position === "top-right" || position === "bottom-right-border";
+      c.border = layoutBorderModeLabel(line, width, raw, right);
+    }
+    const rawLabel = onBorder ? c.border.label : fitModeLabel(raw, width);
     const colorize = this.getModeLabelColorizer();
     const label = colorize ? colorize(rawLabel) : rawLabel;
     if (changed || label !== c.label) {
@@ -4773,10 +4785,10 @@ export class ModalEditor extends CustomEditor {
       c.w = width;
       c.raw = raw;
       c.label = label;
-      if (topLeft) {
-        c.result = c.top.label
-          ? c.top.before + label + c.top.after
-          : c.top.before;
+      if (onBorder) {
+        c.result = c.border.label
+          ? c.border.before + label + c.border.after
+          : c.border.before;
       } else {
         // Keep the released last-row fallback/truncation byte-for-byte.
         c.result =
