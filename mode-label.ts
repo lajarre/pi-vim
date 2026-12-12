@@ -56,21 +56,24 @@ export function fitModeLabel(rawLabel: string, width: number): string {
 
 const SGR_PATTERN = new RegExp(`${String.fromCharCode(27)}\\[[0-9;:]*m`, "g");
 
-// Only overwrite border cells, never an annotation: pi-tui 0.78 puts its
-// scroll indicator after three dashes; 1.0 centers it. Prefer the left edge
-// when the label fits, otherwise use the larger edge gap and shrink to fit.
+// Only overwrite border cells, never an annotation. Prefer the configured
+// edge when the label fits, otherwise use the larger gap and shrink to fit.
 // Cached by the editor on source row, width and raw label (not on theme).
-export function layoutTopModeLabel(
+export function layoutBorderModeLabel(
   source: string,
   width: number,
   rawLabel: string,
+  preferRight = false,
 ): { label: string; before: string; after: string } {
   // Older hosts can emit a three-dot scroll ellipsis even at widths 1–2.
   const line = truncateToWidth(source, width, "");
   const text = stripVTControlCharacters(line);
   const left = text.match(/^─*/)?.[0].length ?? 0;
   const right = text.match(/─*$/)?.[0].length ?? 0;
-  const useLeft = left >= visibleWidth(rawLabel) || left >= right;
+  const labelWidth = visibleWidth(rawLabel);
+  const useLeft = preferRight
+    ? right < labelWidth && left > right
+    : left >= labelWidth || left >= right;
   const label = fitModeLabel(rawLabel, useLeft ? left : right);
   const cells = visibleWidth(label);
   if (cells === 0) return { label: "", before: line, after: "" };
@@ -78,7 +81,7 @@ export function layoutTopModeLabel(
   // The replaceable cells are all single-column dashes, so their raw indices
   // locate the splice without splitting ANSI runs or any annotation graphemes.
   const dashes = [...line.matchAll(/─/g)];
-  const first = useLeft ? 0 : dashes.length - right;
+  const first = useLeft ? 0 : dashes.length - (preferRight ? cells : right);
   const start = dashes[first]?.index;
   const last = dashes[first + cells - 1]?.index;
   if (start === undefined || last === undefined) {

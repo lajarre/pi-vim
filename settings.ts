@@ -7,7 +7,12 @@ export type ModeColorSettings = {
   ex?: string;
 };
 
-export type LabelPosition = "bottom-right" | "top-left";
+export type LabelPosition =
+  | "bottom-right"
+  | "bottom-right-border"
+  | "bottom-left"
+  | "top-left"
+  | "top-right";
 
 export type CursorShape =
   | "block"
@@ -218,14 +223,20 @@ export function resolveLabelPosition(value: unknown): {
   position: LabelPosition;
   warning?: string;
 } {
-  if (value === "bottom-right" || value === "top-left") {
+  if (
+    value === "bottom-right" ||
+    value === "bottom-right-border" ||
+    value === "bottom-left" ||
+    value === "top-left" ||
+    value === "top-right"
+  ) {
     return { position: value };
   }
   return {
     position: "bottom-right",
     ...(value !== undefined && {
       warning:
-        "Invalid piVim.labelPosition; expected bottom-right or top-left.",
+        "Invalid piVim.labelPosition; expected bottom-right, bottom-right-border, bottom-left, top-left, or top-right.",
     }),
   };
 }

@@ -16,14 +16,21 @@ import {
 } from "./harness.js";
 
 const warning =
-  "Invalid piVim.labelPosition; expected bottom-right or top-left.";
+  "Invalid piVim.labelPosition; expected bottom-right, bottom-right-border, bottom-left, top-left, or top-right.";
+const positions = [
+  "bottom-right",
+  "bottom-right-border",
+  "bottom-left",
+  "top-left",
+  "top-right",
+];
 
 describe("piVim.labelPosition settings", () => {
-  it("defaults silently and accepts only the two documented values", () => {
+  it("defaults silently and accepts all documented values", () => {
     assert.deepEqual(resolveLabelPosition(undefined), {
       position: "bottom-right",
     });
-    for (const position of ["bottom-right", "top-left"]) {
+    for (const position of positions) {
       assert.deepEqual(resolveLabelPosition(position), { position });
     }
   });
@@ -39,8 +46,8 @@ describe("piVim.labelPosition settings", () => {
       "",
       "TOP-LEFT",
       " top-left ",
-      "top-right",
-      "bottom-left",
+      "center",
+      "left-top",
       "\x1b[31m",
     ]) {
       assert.deepEqual(resolveLabelPosition(value), {
@@ -58,9 +65,9 @@ describe("piVim.labelPosition settings", () => {
     assert.equal(readPiVimLabelPositionSetting({}, {}), undefined);
     assert.equal(
       readPiVimLabelPositionSetting(global, {
-        piVim: { labelPosition: "bottom-right" },
+        piVim: { labelPosition: "bottom-right-border" },
       }),
-      "bottom-right",
+      "bottom-right-border",
     );
     assert.equal(
       readPiVimLabelPositionSetting(
@@ -88,7 +95,7 @@ describe("piVim.labelPosition settings", () => {
   });
 
   for (const hasUI of [true, false]) {
-    for (const value of ["top-left", "invalid"]) {
+    for (const value of [...positions, "invalid"]) {
       it(`wires ${value} once per session, hasUI=${hasUI}`, async () => {
         const restore = setPiVimSettingsReaderForTests(() => ({
           labelPosition: value,
@@ -118,13 +125,23 @@ describe("piVim.labelPosition settings", () => {
           assert.ok(factory);
           // Host reconstruction and repeated frames must not repeat warnings.
           for (let i = 0; i < 3; i++) {
-            const editor = factory(stubTui, stubTheme, stubKeybindings);
+            const editor: ModalEditor = factory(
+              stubTui,
+              stubTheme,
+              stubKeybindings,
+            );
             for (const width of [24, 12, 24]) {
               const lines = editor.render(width).map(stripVTControlCharacters);
-              const row = value === "top-left" ? 0 : lines.length - 1;
-              assert.ok(lines[row]?.includes(" INSERT "));
+              const top = value.startsWith("top");
+              const left = value.endsWith("left");
+              const row = lines[top ? 0 : lines.length - 1];
+              const border = "─".repeat(width - " INSERT ".length);
               assert.equal(
-                lines[value === "top-left" ? lines.length - 1 : 0],
+                row,
+                left ? ` INSERT ${border}` : `${border} INSERT `,
+              );
+              assert.equal(
+                lines[top ? lines.length - 1 : 0],
                 "─".repeat(width),
               );
             }
