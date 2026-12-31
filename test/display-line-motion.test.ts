@@ -28,6 +28,7 @@ function fixture(buffer = text, width: number | null = 20, col = 5, line = 0) {
     undoStack: { clear(): void; stack: unknown[] };
     redoStack: unknown[];
     historyIndex: number;
+    getVisualLayout: unknown;
     buildVisualLineMap: unknown;
   };
   state.undoStack.clear();
@@ -293,20 +294,28 @@ describe("gj / gk display-line motions", () => {
   });
 
   it("fails closed with a notice if the optional host layout changes", () => {
-    for (const map of [
-      undefined,
-      () => {
-        throw new Error("changed API");
-      },
-      () => [{ logicalLine: 0, startCol: 3, length: 10 }],
-    ]) {
-      const { editor, writes, notifications } = fixture();
-      const before = snapshot(editor);
-      Object.assign(editor, { buildVisualLineMap: map });
-      keys(editor, "2dgj");
-      assert.deepEqual(snapshot(editor), before);
-      assert.deepEqual(writes, []);
-      assert.equal(notifications.length, 1);
+    for (const api of ["getVisualLayout", "buildVisualLineMap"] as const) {
+      for (const map of [
+        undefined,
+        () => {
+          throw new Error("changed API");
+        },
+        () => [{ logicalLine: 0, startCol: 3, length: 10 }],
+      ]) {
+        const { editor, writes, notifications } = fixture();
+        const before = snapshot(editor);
+        Object.assign(editor, {
+          getVisualLayout:
+            api === "getVisualLayout" && map
+              ? () => ({ rows: map() })
+              : undefined,
+          buildVisualLineMap: api === "buildVisualLineMap" ? map : undefined,
+        });
+        keys(editor, "2dgj");
+        assert.deepEqual(snapshot(editor), before);
+        assert.deepEqual(writes, []);
+        assert.equal(notifications.length, 1);
+      }
     }
   });
 

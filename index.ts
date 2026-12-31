@@ -249,6 +249,9 @@ type ModalEditorInternals = {
   undoStack?: { readonly length: number; pop(): unknown; stack: unknown[] };
   lastWidth?: number;
   scrollOffset?: number;
+  getVisualLayout?: (
+    width: number,
+  ) => { rows?: VisualLayoutLine[] } | null | undefined;
   buildVisualLineMap?: (width: number) => VisualLayoutLine[];
 };
 
@@ -3186,6 +3189,26 @@ export class ModalEditor extends CustomEditor {
     }
   }
 
+  /**
+   * Read the host's wrapped-row map across pi-tui's private layout APIs:
+   * `getVisualLayout(width).rows` on newer hosts, `buildVisualLineMap` on older
+   * ones. Returns null when neither exposes a row list.
+   */
+  private readHostLayoutRows(width: number): VisualLayoutLine[] | null {
+    // SAFETY: ModalEditor extends the host Editor at runtime; its private
+    // layout fields are probed structurally and may be absent on older hosts.
+    const editor = this as unknown as ModalEditorInternals;
+    if (typeof editor.getVisualLayout === "function") {
+      const layout = editor.getVisualLayout(width);
+      return Array.isArray(layout?.rows) ? layout.rows : null;
+    }
+    if (typeof editor.buildVisualLineMap === "function") {
+      const rows = editor.buildVisualLineMap(width);
+      return Array.isArray(rows) ? rows : null;
+    }
+    return null;
+  }
+
   private executeDisplayLineMotion(
     direction: "j" | "k",
     scrolling?: "half" | "full",
@@ -3206,10 +3229,9 @@ export class ModalEditor extends CustomEditor {
       }));
     } else {
       try {
-        if (typeof editor.buildVisualLineMap !== "function") {
-          throw new Error("Wrapped-line map unavailable");
-        }
-        rows = editor.buildVisualLineMap(this.displayLineWidth);
+        const layoutRows = this.readHostLayoutRows(this.displayLineWidth);
+        if (!layoutRows) throw new Error("Wrapped-line map unavailable");
+        rows = layoutRows;
       } catch {
         this.notifyFn("Pi display-line layout unavailable; motion cancelled.");
         this.cancelRepeatableCommand();
@@ -4629,15 +4651,14 @@ export class ModalEditor extends CustomEditor {
       editor.lastWidth < 1 ||
       typeof editor.scrollOffset !== "number" ||
       !Number.isInteger(editor.scrollOffset) ||
-      editor.scrollOffset < 0 ||
-      typeof editor.buildVisualLineMap !== "function"
+      editor.scrollOffset < 0
     ) {
       return;
     }
 
-    let layoutLines: VisualLayoutLine[];
+    let layoutLines: VisualLayoutLine[] | null;
     try {
-      layoutLines = editor.buildVisualLineMap(editor.lastWidth);
+      layoutLines = this.readHostLayoutRows(editor.lastWidth);
     } catch {
       // Optional paint must not break editing if the private host API changes.
       return;
@@ -4726,7 +4747,7 @@ export class ModalEditor extends CustomEditor {
     if (this.isShowingAutocomplete()) {
       const editor = this as unknown as ModalEditorInternals;
       try {
-        const rows = editor.buildVisualLineMap?.(layoutWidth ?? 1);
+        const rows = this.readHostLayoutRows(layoutWidth ?? 1);
         if (Array.isArray(rows))
           visible = Math.min(visible, rows.length - (editor.scrollOffset ?? 0));
       } catch {
