@@ -421,9 +421,17 @@ const THRESHOLDS = {
   // Limits become 81100 / 305700 / 20 (previously 80700 / 305500 / 20),
   // leaving 547 B / 709 B headroom. No dependency or packed file added;
   // ownership/parity coverage, benchmark evidence and QA remain excluded.
+  //
+  // 2026-12-31: Host layout API compatibility (issue #69): index.ts probes
+  // getVisualLayout(width).rows before falling back to buildVisualLineMap so
+  // Visual paint, gj/gk and autocomplete row exclusion work on Pi 1.11+/1.12.
+  // Measured 80868 B packed / 305890 B unpacked / 20 files. Limits become
+  // 81400 / 306600 / 20 (previously 81100 / 305700 / 20), leaving 532 B /
+  // 710 B headroom. No runtime dependency or packed file added; dev host
+  // deps and compatibility tests remain outside the package.
   maxFiles: 20,
-  maxSize: 81100,
-  maxUnpackedSize: 305700,
+  maxSize: 81400,
+  maxUnpackedSize: 306600,
 } as const;
 
 function compareStrings(a: string, b: string): number {

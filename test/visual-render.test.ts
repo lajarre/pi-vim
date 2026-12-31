@@ -238,36 +238,104 @@ describe("visual selection render integration", () => {
     Object.defineProperty(editor, "renderVisualSelection", {
       value: () => assert.fail("idle paint helper called"),
     });
-    Object.defineProperty(editor, "buildVisualLineMap", {
-      value: () => assert.fail("idle layout map built"),
+    Object.defineProperty(editor, "readHostLayoutRows", {
+      value: () => assert.fail("idle layout lookup performed"),
     });
     assert.ok(!editor.render(20).some((line) => line.includes(OPEN)));
     editor.handleInput("i");
     assert.ok(!editor.render(20).some((line) => line.includes(OPEN)));
   });
 
-  for (const layout of [
-    undefined,
-    () => null,
-    () => [null],
-    () => [{ logicalLine: 0, startCol: -1, length: 3 }],
-    () => {
-      throw new Error("changed host");
-    },
-  ]) {
-    it(`fails soft with an unavailable layout contract: ${String(layout)}`, () => {
-      const { editor } = editorFor("abc");
-      editor.handleInput("V");
-      const before = snapshot(editor);
-      Object.defineProperty(editor, "buildVisualLineMap", { value: layout });
-      const lines = editor.render(20);
-      assert.equal(plain(lines[1] ?? "").trimEnd(), "abc");
-      assert.ok(!lines.some((line) => line.includes(OPEN)));
-      assert.deepEqual(snapshot(editor), before);
-      editor.handleInput("y");
-      assert.equal(editor.getMode(), "normal");
-      assert.equal(editor.getRegister(), "abc\n");
+  type PaintInternals = {
+    renderVisualSelection(
+      lines: string[],
+      width: number,
+      mode: "visual" | "visual-line",
+    ): void;
+  };
+  const layoutRows = [{ logicalLine: 0, startCol: 0, length: 3 }];
+
+  function paintWithLayoutApi(
+    api: "getVisualLayout" | "buildVisualLineMap",
+    lookup: unknown,
+  ) {
+    const { editor } = editorFor("abc");
+    const plainLines = editor.render(20);
+    editor.handleInput("V");
+    const before = snapshot(editor);
+    const lines = [...plainLines];
+    Object.defineProperty(editor, "getVisualLayout", {
+      value: api === "getVisualLayout" ? lookup : undefined,
     });
+    Object.defineProperty(editor, "buildVisualLineMap", {
+      value: api === "buildVisualLineMap" ? lookup : undefined,
+    });
+    (editor as unknown as PaintInternals).renderVisualSelection(
+      lines,
+      20,
+      "visual-line",
+    );
+    return { editor, lines, before };
+  }
+
+  for (const api of ["getVisualLayout", "buildVisualLineMap"] as const) {
+    it(`paints through the ${api} host layout API`, () => {
+      const lookup =
+        api === "getVisualLayout"
+          ? () => ({ rows: layoutRows })
+          : () => layoutRows;
+      const { editor, lines, before } = paintWithLayoutApi(api, lookup);
+      assert.equal(selected(lines[1] ?? ""), "abc ");
+      assert.deepEqual(snapshot(editor), before);
+    });
+  }
+
+  const layoutCases = [
+    {
+      name: "unavailable",
+      legacy: undefined,
+      current: undefined,
+    },
+    {
+      name: "null return",
+      legacy: () => null,
+      current: () => null,
+    },
+    {
+      name: "invalid row",
+      legacy: () => [null],
+      current: () => ({ rows: [null] }),
+    },
+    {
+      name: "bad span",
+      legacy: () => [{ logicalLine: 0, startCol: -1, length: 3 }],
+      current: () => ({ rows: [{ logicalLine: 0, startCol: -1, length: 3 }] }),
+    },
+    {
+      name: "throwing lookup",
+      legacy: () => {
+        throw new Error("changed host");
+      },
+      current: () => {
+        throw new Error("changed host");
+      },
+    },
+  ];
+  for (const api of ["getVisualLayout", "buildVisualLineMap"] as const) {
+    for (const layout of layoutCases) {
+      it(`fails soft with an unavailable ${api} layout contract: ${layout.name}`, () => {
+        const { editor, lines, before } = paintWithLayoutApi(
+          api,
+          api === "getVisualLayout" ? layout.current : layout.legacy,
+        );
+        assert.equal(plain(lines[1] ?? "").trimEnd(), "abc");
+        assert.ok(!lines.some((line) => line.includes(OPEN)));
+        assert.deepEqual(snapshot(editor), before);
+        editor.handleInput("y");
+        assert.equal(editor.getMode(), "normal");
+        assert.equal(editor.getRegister(), "abc\n");
+      });
+    }
   }
 
   it("paint is transparent to register/clipboard, counts and undo/redo", () => {

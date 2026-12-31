@@ -259,23 +259,31 @@ describe("default display-row scroll motions", () => {
   });
 
   it("fails closed on changed host layout, cancels counts and preserves text/register/history", () => {
-    for (const buildVisualLineMap of [
-      undefined,
-      () => [],
-      () => {
-        throw new Error("changed");
-      },
-    ]) {
-      const f = ownershipFixture([]);
-      const notices: string[] = [];
-      f.editor.setNotifyFn((s) => notices.push(s));
-      f.editor.render(21);
-      Object.assign(f.editor, { buildVisualLineMap });
-      const before = f.snapshot();
-      sendKeys(f.editor, ["2", D]);
-      assert.deepEqual(f.snapshot(), before);
-      assertNoPending(f.state);
-      assert.equal(notices.length, 1);
+    for (const api of ["getVisualLayout", "buildVisualLineMap"] as const) {
+      for (const map of [
+        undefined,
+        () => [],
+        () => {
+          throw new Error("changed");
+        },
+      ]) {
+        const f = ownershipFixture([]);
+        const notices: string[] = [];
+        f.editor.setNotifyFn((s) => notices.push(s));
+        f.editor.render(21);
+        Object.assign(f.editor, {
+          getVisualLayout:
+            api === "getVisualLayout" && map
+              ? () => ({ rows: map() })
+              : undefined,
+          buildVisualLineMap: api === "buildVisualLineMap" ? map : undefined,
+        });
+        const before = f.snapshot();
+        sendKeys(f.editor, ["2", D]);
+        assert.deepEqual(f.snapshot(), before);
+        assertNoPending(f.state);
+        assert.equal(notices.length, 1);
+      }
     }
   });
 });
